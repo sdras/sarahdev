@@ -26,3 +26,7 @@ node scripts/fingerprint.mjs
 ```
 
 Serve `dist/` with any static host. Three.js is vendored in `dist/vendor/`. `.openai/hosting.json` retains the existing Sites project configuration. The current live site is https://midnight-mischief.silverscout16.chatgpt.site/.
+
+### Traffic collisions
+
+Getting hit triggers a short halo-ghost animation before respawning in the alley. All current snacks, adventure checks, and Miso friendship are cleared immediately (including saved progress). A new run timer starts after respawn; previous personal-best times remain saved. Reduced-motion preferences shorten the ghost’s travel and disable its spin.

@@ -89,6 +89,7 @@ const keys = new Set(), keyUntil = new Map(), rig = createCameraRig(camera, canv
 let storage; try { storage = localStorage; } catch {}
 const progress = createProgress(storage), race = createRace(storage);
 let results, interactPending=0;
+const death={active:false,time:0,ghost:null,materials:[],halo:null};
 const comicPops=[];
 let state = progress.snapshot(), started = false, paused = false, sneak = 0, jump = 0, vy = 0;
 let inside = false;
@@ -103,6 +104,7 @@ function toast(text) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => $('#toast').classList.remove('show'), 4600);
 }
 function celebrate() {
+  if(death.active || state.bins.length!==3 || !state.house || !state.cat)return;
   results.render();
   $('#celebration').hidden=false;
   $('#celebration').classList.remove('pop');void $('#celebration').offsetWidth;$('#celebration').classList.add('pop');
@@ -137,22 +139,25 @@ function start() {
 }
 $('#start').onclick = start;
 function respawn() {
+  if(death.active)return;
   raccoon.position.set(-2,0,3.8); jump = 0; vy = 0; keys.clear(); keyUntil.clear();interactPending=0; inside=false;
   if(encounter.active){encounter.active=false;cat.position.copy(encounter.home);catTime=0;catStage=0;}
   rig.start(); canvas.focus();
 }
 $('#reset').onclick = () => { respawn(); toast('Back in your favorite alley. Your adventures are saved.'); };
 function togglePause() {
+  if(death.active)return;
   paused = !paused; keys.clear();keyUntil.clear();
   $('#pause').setAttribute('aria-pressed',String(paused)); $('#pause').textContent = paused ? '▶  Resume' : 'Ⅱ  Pause';
   $('#action').hidden = paused || !nearest;
 }
 $('#pause').onclick = () => {togglePause();canvas.focus();};
-$('#help').onclick = () => {$('#guide').showModal();keys.clear();keyUntil.clear();};
+$('#help').onclick = () => {if(death.active)return;$('#guide').showModal();keys.clear();keyUntil.clear();};
 function closeGuide() {$('#guide').close();canvas.focus();}
 $('#close').onclick = closeGuide;
 $('#go').onclick = () => {closeGuide();start();};
 function freshRun(){
+  if(death.active)return;
   race.restart();$('#celebration').hidden=true;started=true;document.body.classList.add('playing');paused=false;$('#pause').setAttribute('aria-pressed','false');$('#pause').textContent='Ⅱ Pause';
   progress.reset(); catStage=0; catTime=0; discovered=false; completeAnnounced=false; encounter.active=false;
   cat.position.copy(encounter.home); cat.scale.setScalar(.83); raccoon.rotation.z=0;raccoon.rotation.x=0;cat.rotation.set(0,-1,0); cat.userData.legs.forEach(l=>l.rotation.set(0,0,0));
@@ -161,6 +166,7 @@ function freshRun(){
 
 results=createResults({race,onReplay:freshRun});
 canvas.addEventListener('keydown', e => {
+  if(death.active){e.preventDefault();return;}
   if(e.altKey || e.ctrlKey || e.metaKey) return;
   if(!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','KeyE','Escape'].includes(e.code)) return;
   e.preventDefault();
@@ -176,12 +182,12 @@ window.addEventListener('keyup',e=>keys.delete(e.code));
 window.addEventListener('blur',()=>{keys.clear();keyUntil.clear();});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){keys.clear();keyUntil.clear();}});
 document.querySelectorAll('[data-key]').forEach(button=>{
-  button.onpointerdown=e=>{e.preventDefault();start();if(!paused)keys.add(button.dataset.key);button.setPointerCapture(e.pointerId);};
+  button.onpointerdown=e=>{e.preventDefault();if(death.active)return;start();if(!paused)keys.add(button.dataset.key);button.setPointerCapture(e.pointerId);};
   const release=()=>keys.delete(button.dataset.key);
   button.onpointerup=button.onpointercancel=button.onlostpointercapture=release;
 });
 function interact() {
-  if(!nearest || paused || $('#guide').open || encounter.active)return;
+  if(death.active || !nearest || paused || $('#guide').open || encounter.active)return;
   const n=nearest;
   if(n.type==='bin'&&!canReachSnack(n,raccoon.position,jump)){interactPending=.38;toast('Too high! Jump and press E to grab the porch snack.');return;}
   if(n.type==='bin' && progress.collect(n.id)) {
@@ -204,6 +210,7 @@ function interact() {
 }
 $('#action').onclick=()=>{interact();canvas.focus();};
 function updateNearest() {
+  if(death.active){nearest=null;$('#action').hidden=true;return;}
   const choices=inside ? [
     {x:interior.spawn.x,z:interior.spawn.z,type:'exit'},
     ...(!state.house?[{x:interior.food.x,z:interior.food.z,type:'food'}]:[])
@@ -315,23 +322,56 @@ function revealActors(dt){
 function positionLabel(el,pos,offset=0){
   const v=pos.clone().project(camera);el.style.left=`${T.MathUtils.clamp((v.x*.5+.5)*innerWidth,140,innerWidth-140)}px`;el.style.top=`${T.MathUtils.clamp((-v.y*.5+.5)*innerHeight+offset,100,innerHeight-170)}px`;
 }
+function beginDeath(){
+  if(death.active)return;
+  death.active=true;death.time=0;keys.clear();keyUntil.clear();interactPending=0;nearest=null;
+  clearTimeout(toastTimer);$('#toast').classList.remove('show');$('#action').hidden=true;$('#miso-label').hidden=true;$('#celebration').hidden=true;
+  // Clear persisted progress immediately, so reloading cannot rescue the failed run.
+  race.clearCurrent();progress.reset();results.render();completeAnnounced=false;discovered=false;
+  encounter.active=false;catStage=0;catTime=0;lastSwipe=-1;
+  cat.position.copy(encounter.home);cat.scale.setScalar(.83);cat.rotation.set(0,-1,0);
+  cat.userData.legs.forEach((l,i)=>{l.rotation.set(0,0,0);l.position.y=.2;l.position.z=i%2?.27:-.26;});
+  comicPops.forEach(p=>p.element.remove());comicPops.length=0;
+  const ghost=raccoon.clone(true);ghost.userData={};
+  ghost.traverse(o=>{if(!o.isMesh)return;o.castShadow=false;o.receiveShadow=false;
+    const tint=m=>{const c=m.clone();c.transparent=true;c.opacity=.64;c.depthWrite=false;c.color.lerp(new T.Color('#d7fff6'),.75);if(c.emissive){c.emissive.set('#a4e9df');c.emissiveIntensity=.7;}death.materials.push(c);return c;};
+    o.material=Array.isArray(o.material)?o.material.map(tint):tint(o.material);
+  });
+  const halo=new T.Mesh(new T.TorusGeometry(.34,.045,10,40),new T.MeshBasicMaterial({color:'#ffe39a',transparent:true,opacity:1,depthWrite:false}));
+  halo.rotation.x=Math.PI/2;halo.position.set(0,1.5,.3);ghost.add(halo);death.halo=halo;
+  world.add(ghost);death.ghost=ghost;raccoon.visible=false;
+  $('#death-notice').hidden=false;$('#pause').disabled=true;$('#help').disabled=true;
+}
+function updateDeath(dt){
+  death.time+=dt;const u=Math.min(death.time/3.4,1);
+  death.ghost.position.y+=dt*(reduced?.22:1.4);
+  if(!reduced){death.ghost.rotation.y+=dt*.35;death.halo.rotation.z=Math.sin(death.time*3)*.1;}
+  const fade=1-Math.max(0,(u-.5)*2);death.materials.forEach(m=>m.opacity=.64*fade);death.halo.material.opacity=fade;
+  if(u<1)return;
+  world.remove(death.ghost);death.materials.forEach(m=>m.dispose());death.halo.geometry.dispose();death.halo.material.dispose();
+  death.materials=[];death.ghost=null;death.halo=null;death.active=false;
+  raccoon.visible=true;raccoon.scale.setScalar(1);raccoon.rotation.x=0;raccoon.rotation.z=0;
+  $('#death-notice').hidden=true;$('#pause').disabled=false;$('#help').disabled=false;
+  respawn();cooldown=2;race.restart();toast('You’re back in the alley. Miso doesn’t recognize you.');
+}
 function animate(ms){
   requestAnimationFrame(animate);const dt=Math.min((ms-last)/1000,.04);last=ms;
-  if(!paused&&!$('#guide').open){
+  if(!death.active&&!paused&&!$('#guide').open){
     t+=dt;cooldown=Math.max(0,cooldown-dt);movePlayer(dt);updateMiso(dt);interior.update(t,state.house);
     if(interactPending>0){interactPending=Math.max(0,interactPending-dt);updateNearest();if(nearest?.kind==='porch'&&canReachSnack(nearest,raccoon.position,jump))interact();}
     for(const c of cars){c.g.position.x+=c.speed*dt;if(c.g.position.x>14)c.g.position.x=-14;if(c.g.position.x< -14)c.g.position.x=14;
-      if(started&&!inside&&!encounter.active&&cooldown===0&&jump<.65&&Math.abs(raccoon.position.x-c.g.position.x)<1.15&&Math.abs(raccoon.position.z-c.g.position.z)<.65){respawn();cooldown=2;toast('Whoops! Watch the road. Your snacks are safe.');}}
+      if(started&&!inside&&!encounter.active&&cooldown===0&&jump<.65&&Math.abs(raccoon.position.x-c.g.position.x)<1.15&&Math.abs(raccoon.position.z-c.g.position.z)<.65){beginDeath();break;}}
     if(!reduced){detail.update(t);for(let i=0;i<pa.length;i+=3){pa[i]+=.13*dt;pa[i+1]-=.28*dt;if(pa[i+1]<0)pa[i+1]=10;if(pa[i]>14)pa[i]=-14;}pg.attributes.position.needsUpdate=true;}
     for(let i=effects.length-1;i>=0;i--){const e=effects[i];e.life-=dt;e.m.position.addScaledVector(e.v,dt);if(e.m.userData.billboard)e.m.quaternion.copy(camera.quaternion);if(e.life<=0){world.remove(e.m);e.m.geometry.dispose();if(e.m.userData.billboard){if(e.m.material.map)e.m.material.map.dispose();e.m.material.dispose();}effects.splice(i,1);}}
     updateNearest();
   }
+  if(death.active)updateDeath(dt);
   results.tick();
   for(let i=comicPops.length-1;i>=0;i--){const p=comicPops[i];if(!paused)p.life-=dt;p.position.y+=dt*.35;positionLabel(p.element,p.position);if(p.life<=0){p.element.remove();comicPops.splice(i,1);}}
-  rig.update(dt,raccoon.position,!paused&&!$('#guide').open);revealActors(dt);
+  rig.update(dt,raccoon.position,!death.active&&!paused&&!$('#guide').open);revealActors(dt);
   positionLabel($('#miso-label'),cat.position.clone().add(new T.Vector3(0,1.8,0)),-15);
   if(nearest)positionLabel($('#action'),raccoon.position.clone().add(new T.Vector3(0,1.1,0)),-20);
-  debugTime+=dt;if(debugTime>.12){debugTime=0;canvas.dataset.position=JSON.stringify({x:+raccoon.position.x.toFixed(3),z:+raccoon.position.z.toFixed(3),jump:+jump.toFixed(3),inside});canvas.dataset.cat=JSON.stringify({x:+cat.position.x.toFixed(2),z:+cat.position.z.toFixed(2),encounter:encounter.active,phase:catStage});}
+  debugTime+=dt;if(debugTime>.12){debugTime=0;canvas.dataset.death=String(death.active);canvas.dataset.position=JSON.stringify({x:+raccoon.position.x.toFixed(3),z:+raccoon.position.z.toFixed(3),jump:+jump.toFixed(3),inside});canvas.dataset.cat=JSON.stringify({x:+cat.position.x.toFixed(2),z:+cat.position.z.toFixed(2),encounter:encounter.active,phase:catStage});}
   bloom.render();
 }
 requestAnimationFrame(animate);
