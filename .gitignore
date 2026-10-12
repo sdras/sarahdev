@@ -147,3 +147,8 @@ vite.config.ts.timestamp-*
 
 # Turbo Repo
 .turbo
+
+# This buildless site keeps its source and deployable assets in dist.
+!/dist/
+!/dist/**
+.DS_Store
