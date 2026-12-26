@@ -3,7 +3,7 @@ import { createProgress } from './progress-v2.mjs?rev=3';
 import { createCameraRig } from './camera-v2.js?rev=3';
 import { enrichNeighborhood, batchStatic } from './details-v2.js?rev=3';
 import { createBloom } from './bloom-v2.js?rev=3';
-import { detailCharacters, createMiso } from './characters-v3.js?rev=3';
+import { detailCharacters, createMiso, createRaccoon } from './characters-v3.js?rev=3';
 import { createInterior } from './interior-v3.js?rev=3';
 import { createRace, canReachSnack } from './race-v4.mjs';
 import { createResults } from './share-v4.js';
@@ -67,8 +67,7 @@ for(let x of [-4.4,8]){box(world,x,.7,-3.7,.65,1.4,.55,'#d7777b');box(world,x,.8
 for(let i=0;i<7;i++){let x=-12+i*.32;box(world,x,.2,7,.24,.4,.5,'#a79279');}for(let z=-10;z<11;z+=1.3)box(world,2.85,.1,z,.3,.02,.08,'#89a798');
 // Distant city, softened into the blue-hour haze.
 for(let i=0;i<28;i++){let x=(i-14)*2.6,h=3+rand()*10;box(scene,x,h/2-1,-22-rand()*5,1.7,h,2,'#456269');for(let j=0;j<4;j++)box(scene,x+.87,j*1.5+1,-22,.02,.5,.35,'#90b3af',.2);}
-function animal(cat=false){const g=new T.Group();const fur=cat?'#e0b08a':'#9ca8a6',dark=cat?'#ad7d61':'#3e5158';sphere(g,0,.54,0,.42,fur,[.83,.85,1.25]);sphere(g,0,.79,.4,.34,fur,[1,1,.85]);sphere(g,0,.64,.65,.2,cat?'#f1d4b0':'#e2e4d3',[1,.6,.75]);for(let s of [-1,1]){sphere(g,s*.25,1.02,.39,.15,dark,[.8,1.3,.6]);sphere(g,s*.25,1.035,.43,.08,'#deaca7',[.8,1,.5]);sphere(g,s*.15,.82,.63,.135,dark,[1.15,.65,.3]);sphere(g,s*.14,.845,.67,.037,'#e7eee0');sphere(g,s*.14,.84,.69,.023,'#20363c');}sphere(g,0,.69,.8,.055,'#2b3e46');const legs=[];for(let x of[-.22,.22])for(let z of[-.26,.27]){const l=sphere(g,x,.2,z,.13,dark,[.65,1.4,1]);legs.push(l);}const tail=new T.Group();tail.position.set(0,.5,-.4);tail.rotation.x=-.5;g.add(tail);for(let i=0;i<6;i++)sphere(tail,0,i*.035,-i*.15,.16,i%2?dark:fur,[1,1,1.1]);if(!cat){box(g,0,.45,.33,.59,.12,.3,'#d9877e');}g.userData={legs,tail};return g;}
-const raccoon=animal();raccoon.position.set(-2,0,3.8);world.add(raccoon);const cat=createMiso({sphere,cyl,mat});cat.scale.setScalar(.83);cat.position.set(-.45,0,8.8);cat.rotation.y=-1;world.add(cat);
+const raccoon=createRaccoon({mat});raccoon.position.set(-2,0,3.8);world.add(raccoon);const cat=createMiso({sphere,cyl,mat});cat.scale.setScalar(.83);cat.position.set(-.45,0,8.8);cat.rotation.y=-1;world.add(cat);
 let catStage=0,catTime=0;const effects=[];function burst(x,z,color,heart=false){for(let i=0;i<12;i++){const m=sphere(world,x,.8,z,.065,color);effects.push({m,v:new T.Vector3((rand()-.5)*2,1+rand(),(rand()-.5)*2),life:1.2});}if(heart){const l=label(world,'♥',x,1.6,z,.7,.5,'#41645c','#ffb4aa');l.userData.billboard=true;effects.push({m:l,v:new T.Vector3(0,.7,0),life:2});}}
 const cars=[];for(const [x,z,c,speed]of[[-10,.05,'#d9a7b3',2.5],[7,2,'#7dc3b5',-3]]){const g=new T.Group();g.position.set(x,0,z);world.add(g);box(g,0,.43,0,1.7,.55,.8,c);box(g,-.1,.84,0,.9,.5,.7,c);box(g,-.1,.88,.36,.7,.28,.025,'#43656b');box(g,.76,.48,.3,.04,.16,.18,'#fff0b4',2);box(g,.76,.48,-.3,.04,.16,.18,'#fff0b4',2);for(let xx of[-.5,.5])for(let zz of[-.44,.44]){const w=cyl(g,xx,.25,zz,.21,.09,'#2f454b');w.rotation.x=Math.PI/2;}if(speed<0)g.rotation.y=Math.PI;cars.push({g,speed});}
 
